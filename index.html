@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Siege Stats ‐ What?</title>
+  <style>
+    body { font-family: sans-serif; background-color: #111; color: #eee; }
+    table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+    th, td { border: 1px solid #444; padding: 8px; text-align: center; }
+    th { background-color: #333; }
+    tr:hover { background-color: #222; }
+  </style>
+</head>
+<body>
+  <h1>Siege Statistics - What?</h1>
+  <p>*Participation: počítá se pouze z offense (max 10 útoků = 100%). War, kde má hráč "X", se nepočítá.</p>
+
+  <table id="statsTable">
+    <thead>
+      <tr>
+        <th>Nickname</th>
+        <th>Participation %</th>
+        <th>Offense Win Rate</th>
+        <th>Defense Win Rate</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const sheetID = '11Fvqfu0-ONzVP475fB66fizG7xHP3hBsSHxHH3HZQQI';
+    const sheetName = 'Sheet1';
+    const url = `https://docs.google.com/spreadsheets/d/${sheetID}/gviz/tq?tqx=out:json&sheet=${sheetName}`;
+
+    fetch(url)
+      .then(response => response.text())
+      .then(text => {
+        const json = JSON.parse(text.substr(47).slice(0, -2));
+        const rows = json.table.rows;
+        const numCols = json.table.cols.length;
+        const numWarSets = Math.floor((numCols - 1) / 4);
+
+        const tableBody = document.querySelector('#statsTable tbody');
+
+        rows.forEach(row => {
+          const nickname = row.c[0]?.v || '';
+          if (!nickname) return;
+
+          let totalOffWins = 0, totalOffLosses = 0;
+          let totalDefWins = 0, totalDefLosses = 0;
+
+          let warsSelected = 0;         // Vybrán (ne X)
+          let sumParticipationPct = 0;  // Budeme počítat průměrné participation přes všechny vybrané war
+
+          for (let w = 0; w < numWarSets; w++) {
+            const i_base = 1 + w * 4;
+
+            const off_won = row.c[i_base]?.v;
+            const off_lost = row.c[i_base + 1]?.v;
+            const def_won = row.c[i_base + 2]?.v;
+            const def_lost = row.c[i_base + 3]?.v;
+
+            const wasSelected =
+              (off_won !== 'X' && off_lost !== 'X' &&
+               off_won !== null && off_lost !== null);
+
+            if (wasSelected) {
+              warsSelected++;
+
+              const off_won_num = isNaN(off_won) ? 0 : Number(off_won);
+              const off_lost_num = isNaN(off_lost) ? 0 : Number(off_lost);
+              const def_won_num = isNaN(def_won) ? 0 : Number(def_won);
+              const def_lost_num = isNaN(def_lost) ? 0 : Number(def_lost);
+
+              const totalThisWarOff = off_won_num + off_lost_num;
+              const capped = Math.min(totalThisWarOff, 10); // max 100%
+              const thisWarParticipation = (capped / 10) * 100;
+              sumParticipationPct += thisWarParticipation;
+
+              totalOffWins += off_won_num;
+              totalOffLosses += off_lost_num;
+              totalDefWins += def_won_num;
+              totalDefLosses += def_lost_num;
+            }
+          }
+
+          const avgParticipation = warsSelected > 0
+            ? (sumParticipationPct / warsSelected).toFixed(2)
+            : '–';
+
+          const totalOffAttempts = totalOffWins + totalOffLosses;
+          const offWinRate = totalOffAttempts > 0
+            ? ((totalOffWins / totalOffAttempts) * 100).toFixed(2) + '%'
+            : '–';
+
+          const totalDefAttempts = totalDefWins + totalDefLosses;
+          const defWinRate = totalDefAttempts > 0
+            ? ((totalDefWins / totalDefAttempts) * 100).toFixed(2) + '%'
+            : '–';
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${nickname}</td>
+            <td>${avgParticipation !== '–' ? avgParticipation + '%' : '–'}</td>
+            <td>${offWinRate}</td>
+            <td>${defWinRate}</td>
+          `;
+          tableBody.appendChild(tr);
+        });
+      })
+      .catch(err => {
+        console.error('Chyba při načítání nebo zpracování dat:', err);
+      });
+  </script>
+</body>
+</html>
